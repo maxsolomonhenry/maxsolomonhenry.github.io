@@ -1,8 +1,95 @@
 ---
 layout: default
-title: "IFT 6162 Final Project"
+title: "Approximate Planning for Anki Card Scheduling"
 ---
 
-<h1>IFT 6162 Final Project</h1>
+<h1>Approximate Planning for Anki Card Scheduling</h1>
+<p class="author">Max Henry<sup>1</sup></p>
 
-<p>Work in progress.</p>
+<h2>Contributions</h2>
+<ul class="star-list">
+    <li>★ Learned memory state <em>can</em> beat Anki scheduler</li>
+    <li>★ Exam planning as a finite horizon POSMDP</li>
+    <li>★ Model predictive control improves scheduling with FSRS-6 and other memory models</li>
+</ul>
+
+<h2>Problem Setting</h2>
+<ul>
+    <li>Flash card schedulers maximize student recall by strategically resurfacing cards at an optimal number of days after last presentation.</li>
+    <li>A typical goal is to reach <strong>p(recall)=0.9</strong>, i.e., that the student’s chance of correctly answering a card is at least <strong>90%</strong>.</li>
+    <li>A trivial solution is to study every day. Schedulers instead try to <strong>minimize the time spent studying</strong> in order to maintain this goal.</li>
+    <li>Anki is a popular flash card app which uses an analytic memory model, <strong>FSRS-6</strong>, to schedule in a greedy manner for this goal:</li>
+</ul>
+<a class="fig eq-s" href="/final-proj-assets/fsrs_1_law.png"><img src="/final-proj-assets/fsrs_1_law.png" alt="FSRS-6 forgetting curve equation"></a>
+
+<h2>Flash Cards as POMDPs</h2>
+<ul>
+    <li>Knowledge may be modeled as a POMDP for tutoring purposes [1].</li>
+    <li>Each card corresponds to a concept and the student’s knowledge state of this concept.</li>
+    <li>The <strong>knowledge state (s)</strong> itself is unobserved, and must be inferred from <strong>observations (o)</strong> of the user: (1) <em>how long a user spends on a card before answering</em> (in seconds), and (2) their <em>self-rated</em> score (“Easy,” “Good,” “Hard,” or “Again”).</li>
+    <li>The scheduler takes <strong>actions (a)</strong> on the student by determining the delay (in number of days) before the card is next surfaced.</li>
+    <li>From a history of observations and actions, one may develop a <strong>belief (b)</strong> about the knowledge state of the student. This is the partially observable MDP formulation:</li>
+</ul>
+<a class="fig eq-m" href="/final-proj-assets/pomdp_belief_update.png"><img src="/final-proj-assets/pomdp_belief_update.png" alt="POMDP belief update equation"></a>
+
+<h2>Our Approach (AIS)</h2>
+<ul>
+    <li>Following Ni et al. [2] we build a recurrent network that learns a latent information state based on self-predictive and observation-predictive loss.</li>
+    <li>An encoder generates an approximate information state [3] <strong>z<sub>t</sub></strong> from history of actions and observations, here schedule delays in days before a card is surfaced (actions) and resulting time-spent-reviewing the card, and self-assigned grades (observations) from the anki-revlogs-10k dataset [4].</li>
+    <li>This state, along with the next logged action is used to predict the next observation ô as well as the next state <strong>z<sub>t+1</sub></strong>.</li>
+    <li>The network is trained against a combined self-predictive and observation-predictive loss, using a stop gradient (sg) to prevent representation collapse:</li>
+</ul>
+<a class="fig eq-l" href="/final-proj-assets/ais_loss.png"><img src="/final-proj-assets/ais_loss.png" alt="AIS loss equation"></a>
+<a class="fig fig-wide" href="/final-proj-assets/ais_architecture.png"><img src="/final-proj-assets/ais_architecture.png" alt="AIS architecture diagram"></a>
+
+<h2>Exam as Finite Horizon POSMDP</h2>
+<ul>
+    <li>In this work we address the scenario of studying for an exam, which we frame as a Semi-Markov Decision Process (SMDP), that is, one in which not all actions take the same time.</li>
+    <li>Setting an exam in a fixed period of time as the conceit (<strong>H=30, 60, 90, 120 days</strong>) permits for non-stationary planning on a finite-horizon.</li>
+    <li>We pick a finite set actions, every 5th percentile of delays in the logs.</li>
+    <li>We implement a <strong>depth-3</strong> search tree that propagates the information state forward and picks the next maximizing action, taking weighted (λ) <strong>review-duration</strong> as a <strong>stage cost</strong>, and <strong>p(recall) at t=H</strong> as the terminal reward:</li>
+</ul>
+<a class="fig fig-wide" href="/final-proj-assets/expectimax_recursion.png"><img src="/final-proj-assets/expectimax_recursion.png" alt="Search tree value recursion equation"></a>
+<a class="fig fig-wide w-900" href="/final-proj-assets/expectimax_tree.png"><img src="/final-proj-assets/expectimax_tree.png" alt="Depth-limited search tree diagram"></a>
+
+<h2>Evaluation</h2>
+<ul>
+    <li>Following Rafferty et al. [1] we pit our scheduler against multiple memory models as stand-ins for human learning behaviour.</li>
+    <li>We use five models from the srs-benchmark [5] as simulated environments (i.e., students), as well as comparative benchmarks.</li>
+    <li>The benchmark contains two neural models (GRU, LSTM) and three analytic memory models (ACT-R, DASH, FSRS-6). All five learn from card history and can optimize to the user.</li>
+    <li>We evaluate FSRS-6 in its vanilla implementation. In addition, we evaluate all models in the forward-search paradigm, using the same step limit of d=3.</li>
+    <li>Because only the AIS model predicts review-duration time, which is effectively stage cost, we permit the other models to use an empirical card-specific expected review duration, calculated as the mean review time in the history of that card to date. We consider this a generous ablation condition.</li>
+</ul>
+
+<hr>
+
+<a class="fig" href="/final-proj-assets/horizon_scaling.png"><img src="/final-proj-assets/horizon_scaling.png" alt="Study time to reach 90% recall vs. exam horizon"></a>
+<p class="result-caption">Depth-3 search tree improves <strong>all</strong> models by 71% over baseline.</p>
+
+<a class="fig" href="/final-proj-assets/table_recall50s_H120.png"><img src="/final-proj-assets/table_recall50s_H120.png" alt="Table of recall at H = 120 days, 50 s/card"></a>
+<p class="result-caption"><strong>AIS</strong> can yield higher recall on a fixed-budget.</p>
+
+<a class="fig fig-wide w-1000" href="/final-proj-assets/heatmap_t90_all_horizons.png"><img src="/final-proj-assets/heatmap_t90_all_horizons.png" alt="Heatmaps of time to 90% recall, H = 30–120 days"></a>
+<p class="result-caption">GRU has lowest duration to target p(recall|t=H)=0.9.</p>
+
+<a class="fig" href="/final-proj-assets/pareto_mean_2x2.png"><img src="/final-proj-assets/pareto_mean_2x2.png" alt="Pareto frontier plots, H = 30–120 days"></a>
+<p class="result-caption">Pareto frontier defined over λ ∈ {0, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02}.<br>
+<span class="c-ours">Our method</span> sits above tree-search <span class="c-fsrs">FSRS-6</span> and below user-optimized <span class="c-gru">GRU</span>.</p>
+
+<h2>Limitations</h2>
+<ul>
+    <li>Simulated student environments may not favour a more sophisticated model. Models have home-turf advantage when they test themselves, and they may not weigh study duration like real students would.</li>
+    <li>Limited action and horizon constraints due to filtered action grid and relatively shallow search depth (d=3).</li>
+    <li>Concepts are modeled by card and don’t model intercard correlation.</li>
+</ul>
+
+<h2>References</h2>
+<ul>
+    <li>[1] Rafferty, Anna N., et al. "Faster teaching via pomdp planning." Cognitive science 40.6 (2016): 1290-1332.</li>
+    <li>[2] Ni, Tianwei, et al. "Bridging state and history representations: Understanding self-predictive RL." ICLR. 2024.</li>
+    <li>[3] Subramanian, Jayakumar, et al. "Approximate information state for approximate planning and reinforcement learning in partially observed systems." Journal of Machine Learning Research 23.12 (2022): 1-83.</li>
+    <li>[4] Open Spaced Repetition. anki-revlogs-10k. Hugging Face, 2024. <a href="https://huggingface.co/datasets/open-spaced-repetition/anki-revlogs-10k">https://huggingface.co/datasets/open-spaced-repetition/anki-revlogs-10k</a></li>
+    <li>[5] Open Spaced Repetition. srs-benchmark: A benchmark for spaced repetition schedulers/algorithms. GitHub, 2023. <a href="https://github.com/open-spaced-repetition/srs-benchmark">https://github.com/open-spaced-repetition/srs-benchmark</a></li>
+</ul>
+
+<p class="affiliation">1. Mila, Université de Montréal</p>
