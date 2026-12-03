@@ -22,6 +22,8 @@ title: "Approximate Planning for Anki Card Scheduling"
 </ul>
 <a class="fig eq-s" href="/final-proj-assets/fsrs_1_law.png"><img src="/final-proj-assets/fsrs_1_law.png" alt="FSRS-6 forgetting curve equation"></a>
 
+{% include ift-6162/forgetting-curves.html %}
+
 <h2>Flash Cards as POMDPs</h2>
 <ul>
     <li>Knowledge may be modeled as a POMDP for tutoring purposes [1].</li>
@@ -40,7 +42,11 @@ title: "Approximate Planning for Anki Card Scheduling"
     <li>The network is trained against a combined self-predictive and observation-predictive loss, using a stop gradient (sg) to prevent representation collapse:</li>
 </ul>
 <a class="fig eq-l" href="/final-proj-assets/ais_loss.png"><img src="/final-proj-assets/ais_loss.png" alt="AIS loss equation"></a>
-<a class="fig fig-wide" href="/final-proj-assets/ais_architecture.png"><img src="/final-proj-assets/ais_architecture.png" alt="AIS architecture diagram"></a>
+
+<figure class="fig fig-wide">
+    <a href="/final-proj-assets/ais_architecture.png"><img src="/final-proj-assets/ais_architecture.png" alt="AIS architecture diagram"></a>
+    <figcaption></figcaption>
+</figure>
 
 <h2>Exam as Finite Horizon POSMDP</h2>
 <ul>
@@ -50,7 +56,13 @@ title: "Approximate Planning for Anki Card Scheduling"
     <li>We implement a <strong>depth-3</strong> search tree that propagates the information state forward and picks the next maximizing action, taking weighted (λ) <strong>review-duration</strong> as a <strong>stage cost</strong>, and <strong>p(recall) at t=H</strong> as the terminal reward:</li>
 </ul>
 <a class="fig fig-wide" href="/final-proj-assets/expectimax_recursion.png"><img src="/final-proj-assets/expectimax_recursion.png" alt="Search tree value recursion equation"></a>
-<a class="fig fig-wide w-900" href="/final-proj-assets/expectimax_tree.png"><img src="/final-proj-assets/expectimax_tree.png" alt="Depth-limited search tree diagram"></a>
+
+<figure class="fig fig-wide w-900">
+    <a href="/final-proj-assets/expectimax_tree.png"><img src="/final-proj-assets/expectimax_tree.png" alt="Depth-limited search tree diagram"></a>
+    <figcaption></figcaption>
+</figure>
+
+{% include ift-6162/mpc-trace.html %}
 
 <h2>Evaluation</h2>
 <ul>
@@ -63,18 +75,32 @@ title: "Approximate Planning for Anki Card Scheduling"
 
 <hr>
 
-<a class="fig" href="/final-proj-assets/horizon_scaling.png"><img src="/final-proj-assets/horizon_scaling.png" alt="Study time to reach 90% recall vs. exam horizon"></a>
+<figure class="fig">
+    <a href="/final-proj-assets/horizon_scaling.png"><img src="/final-proj-assets/horizon_scaling.png" alt="Study time to reach 90% recall vs. exam horizon"></a>
+    <figcaption></figcaption>
+</figure>
 <p class="result-caption">Depth-3 search tree improves <strong>all</strong> models by 71% over baseline.</p>
 
-<a class="fig" href="/final-proj-assets/table_recall50s_H120.png"><img src="/final-proj-assets/table_recall50s_H120.png" alt="Table of recall at H = 120 days, 50 s/card"></a>
+<figure class="fig">
+    <a href="/final-proj-assets/table_recall50s_H120.png"><img src="/final-proj-assets/table_recall50s_H120.png" alt="Table of recall at H = 120 days, 50 s/card"></a>
+    <figcaption></figcaption>
+</figure>
 <p class="result-caption"><strong>AIS</strong> can yield higher recall on a fixed-budget.</p>
 
-<a class="fig fig-wide w-1000" href="/final-proj-assets/heatmap_t90_all_horizons.png"><img src="/final-proj-assets/heatmap_t90_all_horizons.png" alt="Heatmaps of time to 90% recall, H = 30–120 days"></a>
-<p class="result-caption">GRU has lowest duration to target p(recall|t=H)=0.9.</p>
+<figure class="fig fig-wide w-1000">
+    <a href="/final-proj-assets/heatmap_t90_all_horizons.png"><img src="/final-proj-assets/heatmap_t90_all_horizons.png" alt="Heatmaps of time to 90% recall, H = 30–120 days"></a>
+    <figcaption></figcaption>
+</figure>
+<p class="result-caption">GRU has lowest duration to target p(recall|t=H)=0.9 (see interactive figure below).</p>
 
-<a class="fig" href="/final-proj-assets/pareto_mean_2x2.png"><img src="/final-proj-assets/pareto_mean_2x2.png" alt="Pareto frontier plots, H = 30–120 days"></a>
+<figure class="fig">
+    <a href="/final-proj-assets/pareto_mean_2x2.png"><img src="/final-proj-assets/pareto_mean_2x2.png" alt="Pareto frontier plots, H = 30–120 days"></a>
+    <figcaption></figcaption>
+</figure>
 <p class="result-caption">Pareto frontier defined over λ ∈ {0, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02}.<br>
-<span class="c-ours">Our method</span> sits above tree-search <span class="c-fsrs">FSRS-6</span> and below user-optimized <span class="c-gru">GRU</span>.</p>
+<span class="c-ours">Our method</span> sits above tree-search <span class="c-fsrs">FSRS-6</span> and below user-optimized <span class="c-gru">GRU</span> (see interactive figure below).</p>
+
+{% include ift-6162/heatmap-pareto.html %}
 
 <h2>Limitations</h2>
 <ul>
