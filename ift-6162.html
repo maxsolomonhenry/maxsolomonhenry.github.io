@@ -4,7 +4,8 @@ title: "Approximate Planning for Anki Card Scheduling"
 ---
 
 <h1>Approximate Planning for Anki Card Scheduling</h1>
-<p class="author">Max Henry<sup>1</sup></p>
+<p class="author">Max Henry</p>
+<p class="affiliation">Mila, Université de Montréal</p>
 
 <h2>Contributions</h2>
 <ul class="star-list">
@@ -12,6 +13,8 @@ title: "Approximate Planning for Anki Card Scheduling"
     <li>★ Exam planning as a finite horizon POSMDP</li>
     <li>★ Model predictive control improves scheduling with FSRS-6 and other memory models</li>
 </ul>
+
+{% include ift-6162/mpc-trace.html %}
 
 <h2>Problem Setting</h2>
 <ul>
@@ -60,8 +63,6 @@ title: "Approximate Planning for Anki Card Scheduling"
     <a href="/final-proj-assets/expectimax_tree.png"><img src="/final-proj-assets/expectimax_tree.png" alt="Depth-limited search tree diagram"></a>
 </figure>
 
-{% include ift-6162/mpc-trace.html %}
-
 <h2>Evaluation</h2>
 <ul>
     <li>Following Rafferty et al. [1] we pit our scheduler against multiple memory models as stand-ins for human learning behaviour.</li>
@@ -83,11 +84,6 @@ title: "Approximate Planning for Anki Card Scheduling"
 </figure>
 <p class="result-caption"><strong>AIS</strong> can yield higher recall on a fixed-budget.</p>
 
-<figure class="fig fig-wide w-1000">
-    <a href="/final-proj-assets/heatmap_t90_all_horizons.png"><img src="/final-proj-assets/heatmap_t90_all_horizons.png" alt="Heatmaps of time to 90% recall, H = 30–120 days"></a>
-</figure>
-<p class="result-caption">GRU has lowest duration to target p(recall|t=H)=0.9 (see interactive figure below).</p>
-
 <figure class="fig">
     <a href="/final-proj-assets/pareto_mean_2x2.png"><img src="/final-proj-assets/pareto_mean_2x2.png" alt="Pareto frontier plots, H = 30–120 days"></a>
 </figure>
@@ -95,6 +91,7 @@ title: "Approximate Planning for Anki Card Scheduling"
 <span class="c-ours">Our method</span> sits above tree-search <span class="c-fsrs">FSRS-6</span> and below user-optimized <span class="c-gru">GRU</span> (see interactive figure below).</p>
 
 {% include ift-6162/heatmap-pareto.html %}
+<p class="result-caption">GRU has lowest duration to target p(recall|t=H)=0.9.</p>
 
 <h2>Limitations</h2>
 <ul>
@@ -111,5 +108,3 @@ title: "Approximate Planning for Anki Card Scheduling"
     <li>[4] Open Spaced Repetition. anki-revlogs-10k. Hugging Face, 2024. <a href="https://huggingface.co/datasets/open-spaced-repetition/anki-revlogs-10k">https://huggingface.co/datasets/open-spaced-repetition/anki-revlogs-10k</a></li>
     <li>[5] Open Spaced Repetition. srs-benchmark: A benchmark for spaced repetition schedulers/algorithms. GitHub, 2023. <a href="https://github.com/open-spaced-repetition/srs-benchmark">https://github.com/open-spaced-repetition/srs-benchmark</a></li>
 </ul>
-
-<p class="affiliation">1. Mila, Université de Montréal</p>
