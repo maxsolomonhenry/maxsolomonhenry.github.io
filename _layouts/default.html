@@ -135,6 +135,10 @@
             height: auto;
             margin: 0 auto;
         }
+        /* Only figures with a caption get a "Figure N." number */
+        figure:not(:has(figcaption)) {
+            counter-increment: none;
+        }
         .fig figcaption {
             max-width: 50rem;
             margin: 0.5rem auto 0;

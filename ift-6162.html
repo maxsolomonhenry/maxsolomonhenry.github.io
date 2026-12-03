@@ -45,7 +45,6 @@ title: "Approximate Planning for Anki Card Scheduling"
 
 <figure class="fig fig-wide">
     <a href="/final-proj-assets/ais_architecture.png"><img src="/final-proj-assets/ais_architecture.png" alt="AIS architecture diagram"></a>
-    <figcaption></figcaption>
 </figure>
 
 <h2>Exam as Finite Horizon POSMDP</h2>
@@ -59,7 +58,6 @@ title: "Approximate Planning for Anki Card Scheduling"
 
 <figure class="fig fig-wide w-900">
     <a href="/final-proj-assets/expectimax_tree.png"><img src="/final-proj-assets/expectimax_tree.png" alt="Depth-limited search tree diagram"></a>
-    <figcaption></figcaption>
 </figure>
 
 {% include ift-6162/mpc-trace.html %}
@@ -77,25 +75,21 @@ title: "Approximate Planning for Anki Card Scheduling"
 
 <figure class="fig">
     <a href="/final-proj-assets/horizon_scaling.png"><img src="/final-proj-assets/horizon_scaling.png" alt="Study time to reach 90% recall vs. exam horizon"></a>
-    <figcaption></figcaption>
 </figure>
 <p class="result-caption">Depth-3 search tree improves <strong>all</strong> models by 71% over baseline.</p>
 
 <figure class="fig">
     <a href="/final-proj-assets/table_recall50s_H120.png"><img src="/final-proj-assets/table_recall50s_H120.png" alt="Table of recall at H = 120 days, 50 s/card"></a>
-    <figcaption></figcaption>
 </figure>
 <p class="result-caption"><strong>AIS</strong> can yield higher recall on a fixed-budget.</p>
 
 <figure class="fig fig-wide w-1000">
     <a href="/final-proj-assets/heatmap_t90_all_horizons.png"><img src="/final-proj-assets/heatmap_t90_all_horizons.png" alt="Heatmaps of time to 90% recall, H = 30–120 days"></a>
-    <figcaption></figcaption>
 </figure>
 <p class="result-caption">GRU has lowest duration to target p(recall|t=H)=0.9 (see interactive figure below).</p>
 
 <figure class="fig">
     <a href="/final-proj-assets/pareto_mean_2x2.png"><img src="/final-proj-assets/pareto_mean_2x2.png" alt="Pareto frontier plots, H = 30–120 days"></a>
-    <figcaption></figcaption>
 </figure>
 <p class="result-caption">Pareto frontier defined over λ ∈ {0, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02}.<br>
 <span class="c-ours">Our method</span> sits above tree-search <span class="c-fsrs">FSRS-6</span> and below user-optimized <span class="c-gru">GRU</span> (see interactive figure below).</p>
