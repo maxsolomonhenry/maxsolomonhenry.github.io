@@ -145,18 +145,33 @@ const year = (p, ev) => (val(p, ev, 'DATE').match(/\d{4}/) || [''])[0];
 const lifespan = p => { const b = year(p, 'BIRT'), d = year(p, 'DEAT'); return b || d ? `${b || '?'} – ${d}` : ''; };
 
 const links = (n, tag) => kids(n, tag).map(c => byId[c.value]).filter(Boolean);
-const childFams = p => links(p, 'FAMC');
-const spouseFams = p => links(p, 'FAMS');
+const unique = list => [...new Set(list.filter(Boolean))];
+// A link can be recorded on the person, on the family, or both. Read both, so that
+// relationships come out the same whichever end you start from.
+const families = () => db.children.filter(n => n.tag === 'FAM');
+const points = (n, tags, to) => n.children.some(c => tags.includes(c.tag) && c.value === to.xref);
+const childFams = p => unique([...links(p, 'FAMC'), ...families().filter(f => points(f, ['CHIL'], p))]);
+const spouseFams = p => unique([...links(p, 'FAMS'), ...families().filter(f => points(f, ['HUSB', 'WIFE'], p))]);
+const partnersIn = fam => unique([byId[val(fam, 'HUSB')], byId[val(fam, 'WIFE')], ...people().filter(p => points(p, ['FAMS'], fam))]);
 function parentsOf(p) {
   const f = childFams(p)[0];
-  return { father: f && byId[val(f, 'HUSB')], mother: f && byId[val(f, 'WIFE')] };
+  if (!f) return {};
+  let father = byId[val(f, 'HUSB')], mother = byId[val(f, 'WIFE')];
+  // fill a slot from a parent who is only linked from their own record
+  for (const x of partnersIn(f)) {
+    if (x === father || x === mother) continue;
+    if (!mother && val(x, 'SEX') === 'F') mother = x;
+    else if (!father) father = x;
+    else if (!mother) mother = x;
+  }
+  return { father, mother };
 }
-const spouseIn = (fam, p) => byId[val(fam, val(fam, 'HUSB') === p.xref ? 'WIFE' : 'HUSB')];
-const childrenIn = fam => links(fam, 'CHIL');
+const spouseIn = (fam, p) => partnersIn(fam).find(x => x !== p);
+const childrenIn = fam => unique([...links(fam, 'CHIL'), ...people().filter(p => points(p, ['FAMC'], fam))]);
 
 // ---------- Cousins ----------
-const unique = list => [...new Set(list.filter(Boolean))];
-const parentList = p => { const { father, mother } = parentsOf(p); return [father, mother].filter(Boolean); };
+// every set of parents counts here (birth, adoptive, step), not only the first
+const parentList = p => unique(childFams(p).flatMap(partnersIn));
 const ancestorsAt = (p, n) => n ? unique(parentList(p).flatMap(x => ancestorsAt(x, n - 1))) : [p];
 const descendantsAt = (p, n) => n ? unique(spouseFams(p).flatMap(childrenIn).flatMap(c => descendantsAt(c, n - 1))) : [p];
 // [self], siblings, first cousins, second cousins… each person only in their closest group
@@ -172,9 +187,9 @@ function relatives(p, degree) {
 // The ancestral couples shared with cousins of this degree (1: grandparents, 2: great-grandparents)
 function branches(p, degree) {
   const found = new Map();
-  ancestorsAt(p, degree).forEach(child => {
-    const couple = parentList(child);
-    if (couple.length && !found.has(couple[0])) found.set(couple[0], { root: couple[0], couple });
+  ancestorsAt(p, degree).flatMap(childFams).forEach(f => {
+    const couple = partnersIn(f);
+    if (couple.length) found.set(f, { root: couple[0], couple });
   });
   return [...found.values()];
 }
