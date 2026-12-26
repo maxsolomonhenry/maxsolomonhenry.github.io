@@ -46,6 +46,11 @@
   #chart rect.focus { stroke-width: 3.5; }
   #chart text { font-size: 13px; text-anchor: middle; }
   #chart text.dates { font-size: 11px; fill: #555; }
+  #chart rect.line { stroke-width: 3; }
+  #chart rect.c1 { fill: #fdebb8; stroke: #b8860b; }
+  #chart rect.c2 { fill: #d5ecd2; stroke: #4c8a46; }
+  .names { max-height: 22vh; overflow: auto; margin-bottom: 10px; font-size: 14px; }
+  .names a { cursor: pointer; text-decoration: underline; margin-right: 12px; display: inline-block; }
   .welcome { max-width: 560px; margin: 40px auto; }
 </style>
 </head>
@@ -149,6 +154,31 @@ function parentsOf(p) {
 const spouseIn = (fam, p) => byId[val(fam, val(fam, 'HUSB') === p.xref ? 'WIFE' : 'HUSB')];
 const childrenIn = fam => links(fam, 'CHIL');
 
+// ---------- Cousins ----------
+const unique = list => [...new Set(list.filter(Boolean))];
+const parentList = p => { const { father, mother } = parentsOf(p); return [father, mother].filter(Boolean); };
+const ancestorsAt = (p, n) => n ? unique(parentList(p).flatMap(x => ancestorsAt(x, n - 1))) : [p];
+const descendantsAt = (p, n) => n ? unique(spouseFams(p).flatMap(childrenIn).flatMap(c => descendantsAt(c, n - 1))) : [p];
+// [self], siblings, first cousins, second cousins… each person only in their closest group
+function relatives(p, degree) {
+  const groups = [[p]], seen = new Set([p]);
+  for (let d = 0; d <= degree; d++) {
+    const found = unique(ancestorsAt(p, d + 1).flatMap(a => descendantsAt(a, d + 1))).filter(x => !seen.has(x));
+    found.forEach(x => seen.add(x));
+    groups.push(found);
+  }
+  return groups;
+}
+// The ancestral couples shared with cousins of this degree (1: grandparents, 2: great-grandparents)
+function branches(p, degree) {
+  const found = new Map();
+  ancestorsAt(p, degree).forEach(child => {
+    const couple = parentList(child);
+    if (couple.length && !found.has(couple[0])) found.set(couple[0], { root: couple[0], couple });
+  });
+  return [...found.values()];
+}
+
 // ---------- Editing ----------
 function newId(prefix) { let i = 1; while (byId[`@${prefix}${i}@`]) i++; return `@${prefix}${i}@`; }
 function addRecord(tag, prefix) {
@@ -251,7 +281,7 @@ const button = (text, onclick, className = '') => el('button', { type: 'button',
 const card = p => el('button', { className: 'card ' + val(p, 'SEX'), onclick: () => select(p.xref) },
   el('strong', { textContent: fullName(p) }), el('small', { textContent: lifespan(p) }));
 
-function select(id) { current = id; render(); $('main').scrollTop = 0; }
+function select(id) { current = id; branch = 0; render(); $('main').scrollTop = 0; }
 
 function renderList() {
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -269,9 +299,10 @@ const eventText = e => e ? [e.value === 'Y' ? '' : e.value, val(e, 'TYPE'), val(
 
 // ---------- Tree chart: ancestors above the chosen person, descendants below ----------
 const W = 170, H = 54, GAP = 18, PAIR = 14, ROW = 110;
-let view = 'tree', depth = 3, zoom = 1;
+let view = 'tree', depth = 3, zoom = 1, degree = 1, branch = 0;
 
-function layout(focus) {
+// With `levels` set, draws only the descendants of `focus` that many generations down.
+function layout(focus, levels) {
   const boxes = [], lines = [];
   const total = list => list.reduce((sum, t) => sum + t.width, 0) + GAP * Math.max(0, list.length - 1);
   const box = (p, x, y) => boxes.push({ p, x, y });
@@ -279,7 +310,8 @@ function layout(focus) {
   function measureDown(p, level, seen) {
     const again = seen.has(p.xref);
     seen.add(p.xref);
-    const fams = spouseFams(p).map(f => ({ spouse: spouseIn(f, p), kids: level < depth && !again ? childrenIn(f) : [] }));
+    // cousin charts leave out spouses on the bottom row to save room
+    const fams = levels && level === levels ? [] : spouseFams(p).map(f => ({ spouse: spouseIn(f, p), kids: level < (levels || depth) && !again ? childrenIn(f) : [] }));
     fams.forEach(f => f.trees = f.kids.map(k => measureDown(k, level + 1, seen)));
     const unit = W + fams.filter(f => f.spouse).length * (W + PAIR);
     return { p, fams, unit, width: Math.max(unit, total(fams.flatMap(f => f.trees))) };
@@ -325,7 +357,7 @@ function layout(focus) {
   }
 
   const centre = placeDown(measureDown(focus, 0, new Set()), 0, 0);
-  placeUp(measureUp(focus, 0), centre, 0);
+  if (!levels) placeUp(measureUp(focus, 0), centre, 0);
   const minX = Math.min(...boxes.map(b => b.x)) - 20, minY = Math.min(...boxes.map(b => b.y)) - 20;
   const width = Math.max(...boxes.map(b => b.x + W)) + 20 - minX, height = Math.max(...boxes.map(b => b.y + H)) + 20 - minY;
   return { boxes, lines, minX, minY, width, height, centre };
@@ -339,15 +371,14 @@ function svg(tag, attrs, ...content) {
 }
 const clip = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
 
-function drawChart(p) {
-  const t = layout(p);
+function drawChart(t, classOf, middle) {
   const chart = el('div', { id: 'chart' });
   const picture = svg('svg', { viewBox: `${t.minX} ${t.minY} ${t.width} ${t.height}`, width: t.width * zoom, height: t.height * zoom },
     svg('path', { d: t.lines.join('') }),
     ...t.boxes.map(({ p: q, x, y }) => {
       const g = svg('g', {},
         svg('title', {}, fullName(q)),
-        svg('rect', { x, y, width: W, height: H, rx: 6, class: val(q, 'SEX') + (q === p ? ' focus' : '') }),
+        svg('rect', { x, y, width: W, height: H, rx: 6, class: classOf(q) }),
         svg('text', { x: x + W / 2, y: y + 23 }, clip(fullName(q))),
         svg('text', { x: x + W / 2, y: y + 41, class: 'dates' }, lifespan(q)));
       g.onclick = () => select(q.xref);
@@ -364,10 +395,34 @@ function drawChart(p) {
   };
   // start with the chosen person in the middle
   requestAnimationFrame(() => {
-    chart.scrollLeft = (t.centre - t.minX) * zoom - chart.clientWidth / 2;
-    chart.scrollTop = (H / 2 - t.minY) * zoom - chart.clientHeight / 2;
+    const at = t.boxes.find(b => b.p === middle) || { x: t.centre - W / 2, y: 0 };
+    chart.scrollLeft = (at.x + W / 2 - t.minX) * zoom - chart.clientWidth / 2;
+    chart.scrollTop = (at.y + H / 2 - t.minY) * zoom - chart.clientHeight / 2;
   });
   return chart;
+}
+
+function cousinView(p) {
+  const couples = branches(p, degree), groups = relatives(p, degree);
+  const choose = el('select', { onchange: e => { degree = +e.target.value; branch = 0; render(); } },
+    el('option', { value: 1, textContent: 'First cousins' }), el('option', { value: 2, textContent: 'Second cousins' }));
+  choose.value = degree;
+  branch = Math.min(branch, Math.max(0, couples.length - 1));
+  const shown = couples[branch];
+  const line = new Set([0, 1, 2, 3].flatMap(n => ancestorsAt(p, n)));
+  const classOf = q => q === p ? val(q, 'SEX') + ' focus'
+    : groups[2].includes(q) ? 'c1' : degree === 2 && groups[3].includes(q) ? 'c2'
+    : val(q, 'SEX') + (line.has(q) ? ' line' : '');
+  const names = (title, list) => el('div', {}, el('strong', { textContent: `${title} (${list.length}): ` }),
+    list.length ? list.map(q => el('a', { textContent: fullName(q), onclick: () => select(q.xref) })) : 'none recorded');
+  return [
+    el('div', { className: 'toolbar' }, choose,
+      couples.map((c, i) => button(c.couple.map(fullName).join(' & '), () => { branch = i; render(); }, i === branch ? 'on' : ''))),
+    el('div', { className: 'names' },
+      names('Brothers and sisters', groups[1]), names('First cousins', groups[2]), degree === 2 && names('Second cousins', groups[3])),
+    shown ? drawChart(layout(shown.root, degree + 1), classOf, p)
+      : el('p', { textContent: `No ${degree === 1 ? 'grandparents' : 'great-grandparents'} are recorded for ${fullName(p)}, so this chart can't be drawn.` })
+  ];
 }
 
 function toolbar() {
@@ -376,15 +431,15 @@ function toolbar() {
     [1, 2, 3, 4, 5, 6, 8].map(n => el('option', { value: n, textContent: `${n} generation${n > 1 ? 's' : ''} up and down` })));
   gens.value = depth;
   const scale = by => () => { zoom = Math.min(2, Math.max(.2, zoom * by)); render(); };
-  return el('div', { className: 'toolbar' }, tab('tree', 'Tree'), tab('details', 'Details and editing'),
-    view === 'tree' && [gens, button('Zoom out', scale(1 / 1.25)), button('Zoom in', scale(1.25))]);
+  return el('div', { className: 'toolbar' }, tab('tree', 'Tree'), tab('cousins', 'Cousins'), tab('details', 'Details and editing'),
+    view === 'tree' && gens, view !== 'details' && [button('Zoom out', scale(1 / 1.25)), button('Zoom in', scale(1.25))]);
 }
 
 function render() {
   renderList();
   $('status').textContent = `${people().length} people${dirty ? ' · unsaved changes' : ''}`;
   const main = $('main'), p = byId[current];
-  main.className = p && view === 'tree' ? 'tree' : '';
+  main.className = p && view !== 'details' ? 'tree' : '';
   if (!p) {
     main.replaceChildren(el('div', { className: 'welcome' },
       el('h2', { textContent: 'Welcome' }),
@@ -393,7 +448,8 @@ function render() {
       el('div', { className: 'row' }, button('Open file…', () => $('file').click()), button('Try an example', loadExample))));
     return;
   }
-  if (view === 'tree') return main.replaceChildren(toolbar(), drawChart(p));
+  if (view === 'tree') return main.replaceChildren(toolbar(), drawChart(layout(p), q => val(q, 'SEX') + (q === p ? ' focus' : ''), p));
+  if (view === 'cousins') return main.replaceChildren(...[toolbar(), ...cousinView(p)]);
   const { father, mother } = parentsOf(p);
   const siblings = childFams(p).flatMap(childrenIn).filter(s => s !== p);
   const facts = [['Born', eventText(kid(p, 'BIRT'))], ['Died', eventText(kid(p, 'DEAT'))],
