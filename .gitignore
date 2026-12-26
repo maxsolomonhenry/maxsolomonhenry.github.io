@@ -3,3 +3,7 @@ _site/
 .jekyll-metadata
 Gemfile.lock
 .DS_Store
+# family data (personal details of living people)
+*.[gG][eE][dD]
+*.[gG][eE][dD][cC][oO][mM]
+*.[dD][tT]5
