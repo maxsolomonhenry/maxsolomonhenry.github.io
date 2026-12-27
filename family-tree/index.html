@@ -196,6 +196,15 @@ const fullName = p => { const n = nameParts(p); return [n.given, n.surname, n.su
 const year = (p, ev) => (val(p, ev, 'DATE').match(/\d{4}/) || [''])[0];
 const lifespan = p => { const b = year(p, 'BIRT'), d = year(p, 'DEAT'); return b || d ? `${b || '?'} – ${d}` : ''; };
 
+// Oldest first. A GEDCOM date may be "4 MAR 1921", "MAR 1921", "ABT 1921" or "1921".
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function dateKey(text) {
+  const m = text.toUpperCase().match(/(?:(?:\b(\d{1,2}) )?\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) )?(\d{4})/);
+  return m ? +m[3] * 10000 + (MONTHS.indexOf(m[2]) + 1) * 100 + +(m[1] || 0) : Infinity; // undated go last
+}
+const bornKey = p => dateKey(val(p, 'BIRT', 'DATE') || val(p, 'CHR', 'DATE') || val(p, 'BAPM', 'DATE'));
+// ties and undated entries keep the order they were recorded in
+const byKey = (list, key) => [...list].sort((a, b) => { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
 const links = (n, tag) => kids(n, tag).map(c => byId[c.value]).filter(Boolean);
 const unique = list => [...new Set(list.filter(Boolean))];
 // A link can be recorded on the person, on the family, or both. Read both, so that
@@ -203,7 +212,8 @@ const unique = list => [...new Set(list.filter(Boolean))];
 const families = () => db.children.filter(n => n.tag === 'FAM');
 const points = (n, tags, to) => n.children.some(c => tags.includes(c.tag) && c.value === to.xref);
 const childFams = p => unique([...links(p, 'FAMC'), ...families().filter(f => points(f, ['CHIL'], p))]);
-const spouseFams = p => unique([...links(p, 'FAMS'), ...families().filter(f => points(f, ['HUSB', 'WIFE'], p))]);
+const spouseFams = p => byKey(unique([...links(p, 'FAMS'), ...families().filter(f => points(f, ['HUSB', 'WIFE'], p))]),
+  f => Math.min(dateKey(val(f, 'MARR', 'DATE')), ...(val(f, 'MARR', 'DATE') ? [] : childrenIn(f).map(bornKey))));
 const partnersIn = fam => unique([byId[val(fam, 'HUSB')], byId[val(fam, 'WIFE')], ...people().filter(p => points(p, ['FAMS'], fam))]);
 function parentsOf(p) {
   const f = childFams(p)[0];
@@ -219,7 +229,9 @@ function parentsOf(p) {
   return { father, mother };
 }
 const spouseIn = (fam, p) => partnersIn(fam).find(x => x !== p);
-const childrenIn = fam => unique([...links(fam, 'CHIL'), ...people().filter(p => points(p, ['FAMC'], fam))]);
+const childrenIn = fam => byKey(unique([...links(fam, 'CHIL'), ...people().filter(p => points(p, ['FAMC'], fam))]), bornKey);
+// brothers and sisters together with the person, oldest first
+const withSiblings = p => byKey(unique([p, ...childFams(p).flatMap(childrenIn)]), bornKey);
 
 // ---------- Cousins ----------
 // every set of parents counts here (birth, adoptive, step), not only the first
@@ -232,7 +244,7 @@ function relatives(p, degree) {
   for (let d = 0; d <= degree; d++) {
     const found = unique(ancestorsAt(p, d + 1).flatMap(a => descendantsAt(a, d + 1))).filter(x => !seen.has(x));
     found.forEach(x => seen.add(x));
-    groups.push(found);
+    groups.push(byKey(found, bornKey));
   }
   return groups;
 }
@@ -434,14 +446,14 @@ function layout(focus, levels) {
 
   const centre = placeDown(measureDown(focus, 0, new Set()), 0, 0);
   if (!levels) placeUp(measureUp(focus, 0), centre, 0);
-  // brothers and sisters sit to the left of the chosen person, hanging from the same parents' line
-  const siblings = levels ? [] : unique(childFams(focus).flatMap(childrenIn)).filter(q => q !== focus);
-  const bus = -(ROW - H) / 2;
-  siblings.forEach((q, i) => {
-    const x = centre - W / 2 - (siblings.length - i) * (W + GAP);
-    box(q, x, 0);
-    lines.push(`M${centre} 0V${bus}H${x + W / 2}V0`);
-  });
+  // older brothers and sisters sit to the left of the chosen person, younger ones to the right of their spouses
+  if (!levels) {
+    const all = withSiblings(focus), at = all.indexOf(focus), bus = -(ROW - H) / 2;
+    const rowEnd = Math.max(...boxes.filter(b => b.y === 0).map(b => b.x + W));
+    const hang = (q, x) => { box(q, x, 0); lines.push(`M${centre} 0V${bus}H${x + W / 2}V0`); };
+    all.slice(0, at).forEach((q, i) => hang(q, centre - W / 2 - (at - i) * (W + GAP)));
+    all.slice(at + 1).forEach((q, i) => hang(q, rowEnd + GAP + i * (W + GAP)));
+  }
   const minX = Math.min(...boxes.map(b => b.x)) - 20, minY = Math.min(...boxes.map(b => b.y)) - 20;
   const width = Math.max(...boxes.map(b => b.x + W)) + 20 - minX, height = Math.max(...boxes.map(b => b.y + H)) + 20 - minY;
   return { boxes, lines, minX, minY, width, height, centre };
@@ -580,7 +592,7 @@ function render() {
   if (view === 'tree') return main.replaceChildren(toolbar(), drawChart(layout(p), q => val(q, 'SEX') + (q === p ? ' focus' : ''), p));
   if (view === 'cousins') return main.replaceChildren(...[toolbar(), ...cousinView(p)]);
   const { father, mother } = parentsOf(p);
-  const siblings = childFams(p).flatMap(childrenIn).filter(s => s !== p);
+  const siblings = withSiblings(p).filter(s => s !== p);
   const facts = [['Born', eventText(kid(p, 'BIRT'))], ['Died', eventText(kid(p, 'DEAT'))],
     ...p.children.filter(c => LABELS[c.tag]).map(c => [LABELS[c.tag], eventText(c)])].filter(f => f[1]);
   const note = kids(p, 'NOTE').map(n => longText(byId[n.value] || n)).join('\n\n');
