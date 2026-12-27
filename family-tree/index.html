@@ -395,8 +395,8 @@ function layout(focus, levels) {
   const box = (p, x, y, toggle) => boxes.push({ p, x, y, toggle });
 
   function measureDown(p, level, seen) {
-    const again = seen.has(p.xref);
-    seen.add(p.xref);
+    const again = seen.get(p.xref) <= level;
+    seen.set(p.xref, level);
     // cousin charts leave out spouses on the bottom row to save room
     const fams = levels && level === levels ? [] : spouseFams(p).map(f => ({ spouse: spouseIn(f, p), kids: level < (levels || depth) && !again && (levels || !collapsed.has(p.xref)) ? childrenIn(f) : [] }));
     const toggle = !levels && level < depth && !again && spouseFams(p).some(f => childrenIn(f).length);
@@ -428,9 +428,11 @@ function layout(focus, levels) {
     return own;
   }
 
-  function measureUp(p, level) {
+  function measureUp(p, level, below = new Set()) {
     const { father, mother } = parentsOf(p);
-    const up = level < depth ? [father, mother].filter(Boolean).map(x => measureUp(x, level + 1)) : [];
+    below.add(p);
+    const up = level < depth ? [father, mother].filter(x => x && !below.has(x)).map(x => measureUp(x, level + 1, below)) : [];
+    below.delete(p);
     return { p, up, width: Math.max(W, total(up)) };
   }
   function placeUp(t, centre, y) {
@@ -444,7 +446,7 @@ function layout(focus, levels) {
     });
   }
 
-  const centre = placeDown(measureDown(focus, 0, new Set()), 0, 0);
+  const centre = placeDown(measureDown(focus, 0, new Map()), 0, 0);
   if (!levels) placeUp(measureUp(focus, 0), centre, 0);
   // older brothers and sisters sit to the left of the chosen person, younger ones to the right of their spouses
   if (!levels) {
@@ -566,7 +568,8 @@ function cousinView(p) {
 function toolbar() {
   const tab = (name, text) => button(text, () => { view = name; render(); }, view === name ? 'on' : '');
   const gens = el('select', { onchange: e => { depth = +e.target.value; render(); } },
-    [1, 2, 3, 4, 5, 6, 8].map(n => el('option', { value: n, textContent: `${n} generation${n > 1 ? 's' : ''} up and down` })));
+    [1, 2, 3, 4, 5, 6, 8, 10, 12, Infinity].map(n => el('option', { value: n,
+      textContent: n === Infinity ? 'All generations' : `${n} generation${n > 1 ? 's' : ''} up and down` })));
   gens.value = depth;
   const scale = by => () => $('chart')?.zoomTo(zoom * by);
   return el('div', { className: 'toolbar' }, tab('tree', 'Tree'), tab('cousins', 'Cousins'), tab('details', 'Details and editing'),
